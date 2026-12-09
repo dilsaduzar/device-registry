@@ -12,7 +12,7 @@ import (
 
 func main() {
 	// ctx is cancelled on SIGINT / SIGTERM.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
 	if err := app.Run(ctx); err != nil {
