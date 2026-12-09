@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/kullanici/device-registry/internal/service"
+	"github.com/dilsad/device-registry/internal/service"
 )
 
 type DeviceHandler struct {

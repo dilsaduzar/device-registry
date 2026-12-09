@@ -5,8 +5,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/kullanici/device-registry/internal/domain"
-	"github.com/kullanici/device-registry/internal/service"
+	"github.com/dilsad/device-registry/internal/domain"
+	"github.com/dilsad/device-registry/internal/service"
 )
 
 // Derleme zamanında arayüzü karşıladığımızı garanti eder.

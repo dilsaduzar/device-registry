@@ -3,7 +3,7 @@ package httpapi
 import (
 	"time"
 
-	"github.com/kullanici/device-registry/internal/domain"
+	"github.com/dilsad/device-registry/internal/domain"
 )
 
 type RegisterDeviceRequest struct {

@@ -3,9 +3,10 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 
-	"github.com/kullanici/device-registry/internal/domain"
+	"github.com/dilsad/device-registry/internal/domain"
 )
 
 // Tüm hatalar aynı gövdeyle döner:
@@ -43,5 +44,8 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		// Headers are already sent; all we can do is log.
+		slog.Error("write json response", "err", err)
+	}
 }

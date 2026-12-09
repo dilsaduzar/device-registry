@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/kullanici/device-registry/internal/domain"
+	"github.com/dilsad/device-registry/internal/domain"
 )
 
 // DeviceRepository, service'in ihtiyaç duyduğu veri erişim arayüzüdür.

@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/kullanici/device-registry/internal/service"
+	"github.com/dilsad/device-registry/internal/service"
 )
 
 type OfflineWorker struct {
