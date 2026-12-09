@@ -1,4 +1,9 @@
-.PHONY: run db migrate-up migrate-down db-schema
+.PHONY: run stop db migrate-up migrate-down db-schema
+
+# Yerel geliştirme için varsayılan veritabanı adresi.
+# Başka bir adres kullanmak istersen: DATABASE_URL=... make run
+DATABASE_URL ?= postgres://app:app@localhost:5432/device_registry?sslmode=disable
+export DATABASE_URL
 
 # Uygulamayı derler ve ardından servisi başlatır.
 run:
@@ -27,3 +32,14 @@ migrate-down:
 # devices tablosunun yapısını gösterir.
 db-schema:
 	docker exec -it device-registry-db psql -U app -d device_registry -P pager=off -c '\d devices'
+
+	# 8080 portunda çalışan servisi düzgün şekilde kapatır (SIGTERM gönderir).
+stop:
+	@PID=$$(lsof -ti :8080); \
+	if [ -n "$$PID" ]; then kill $$PID && echo "servis durduruldu (pid $$PID)"; \
+	else echo "8080 portunda çalışan servis yok"; fi
+
+	# Tüm testleri race detector ile çalıştırır.
+# -count=1 test önbelleğini kapatır; testler veritabanına bağlı olduğu için eski sonuç kullanılmasın.
+test:
+	go test -race -count=1 ./...
