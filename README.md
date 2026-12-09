@@ -26,8 +26,8 @@ Bağımlılık yönü: transport -> service -> domain <- repository
 
 
 
-- **health endpointi eklendi** service ayaga kaldirildi ve localde test edildi.
-- **service mimarisine baslandi:** microservice yapisi uzerine calisildi ve MarkStaleOffline service katmaninda cozuldu. boylece logicle ilgili kararlar service katmaninin disina cikmadi.
+- **db ve service ayaga kaldirildi** altyapi hazirlandi. db ayakta ve service calisiyor.
+
 
 
 
