@@ -26,7 +26,7 @@ Bağımlılık yönü: transport -> service -> domain <- repository
 
 
 
-- **db ve service ayaga kaldirildi** altyapi hazirlandi. db ayakta ve service calisiyor.
+- **transport katmaninda gelistirmeler yapildi** transport katmaninda gelistirmeler ve error mapping tamamlandi, pathler olusturuldu.
 
 
 
