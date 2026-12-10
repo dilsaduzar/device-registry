@@ -1,27 +1,47 @@
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:17
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
-      POSTGRES_DB: devices
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: device_registry
+    # Postgres bağlantı kabul etmeye hazır olana kadar diğer servisler bekler.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U app -d devices"]
+      test: ["CMD-SHELL", "pg_isready -U app -d device_registry"]
       interval: 2s
-      timeout: 3s
+      timeout: 5s
       retries: 15
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # Tabloları oluşturur ve biter. app, bu servis başarıyla bitmeden başlamaz.
+  migrate:
+    image: migrate/migrate:v4.18.1
+    command:
+      - "-path=/migrations"
+      - "-database=postgres://app:app@db:5432/device_registry?sslmode=disable"
+      - "up"
+    volumes:
+      - ./migrations:/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
 
   app:
     build: .
     environment:
+      DATABASE_URL: postgres://app:app@db:5432/device_registry?sslmode=disable
       HTTP_ADDR: ":8080"
-      DATABASE_URL: "postgres://app:app@db:5432/devices?sslmode=disable"
       DEVICE_LIMIT: "5"
-      WORKER_INTERVAL: "10s"
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # Uygulamanın shutdown süresi 10 sn; Docker'ın zorla öldürmeden önce biraz daha beklemesi için.
+    stop_grace_period: 15s
+
+volumes:
+  pgdata:

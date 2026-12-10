@@ -1,4 +1,4 @@
-.PHONY: run stop db migrate-up migrate-down db-schema
+.PHONY: run stop db migrate-up migrate-down db-schema up down db-stop
 
 # Yerel geliştirme için varsayılan veritabanı adresi.
 # Başka bir adres kullanmak istersen: DATABASE_URL=... make run
@@ -43,3 +43,15 @@ stop:
 # -count=1 test önbelleğini kapatır; testler veritabanına bağlı olduğu için eski sonuç kullanılmasın.
 test:
 	go test -race -count=1 ./...
+
+	# Servisi ve veritabanını Docker Compose ile tek komutla ayağa kaldırır.
+up:
+	docker compose up --build
+
+# Compose servislerini durdurur ve veritabanı verisini siler.
+down:
+	docker compose down -v
+
+	# make db ile başlatılan PostgreSQL container'ını durdurur. Veriler silinmez.
+db-stop:
+	docker stop device-registry-db
