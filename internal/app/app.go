@@ -1,75 +1,114 @@
-// Package app, "composition root"tur: tüm katmanları birbirine burada bağlar.
-// Run bir context aldığı için testte servisi başlatıp ctx'i iptal ederek
-// graceful shutdown da test edilebilir.
 package app
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"strconv"
 	"sync"
 	"time"
 
-	"github.com/kullanici/device-registry/internal/config"
-	"github.com/kullanici/device-registry/internal/repository"
-	"github.com/kullanici/device-registry/internal/service"
-	"github.com/kullanici/device-registry/internal/transport/httpapi"
-	"github.com/kullanici/device-registry/internal/transport/worker"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/dilsad/device-registry/internal/repository"
+	"github.com/dilsad/device-registry/internal/service"
+	"github.com/dilsad/device-registry/internal/transport/httpapi"
 )
 
-// Run, ctx iptal edilene kadar HTTP sunucusunu ve arka plan işini çalıştırır.
-func Run(ctx context.Context, log *slog.Logger) error {
-	cfg, err := config.Load()
+// Run servisi başlatır ve ctx iptal edilene ya da sunucu hata verene kadar bekler.
+// Kapanırken sırasıyla HTTP sunucusunu, arka plan işini ve veritabanı bağlantısını kapatır.
+func Run(ctx context.Context) error {
+	addr := getenv("HTTP_ADDR", ":8080")
+
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+
+	deviceLimit, err := getenvInt("DEVICE_LIMIT", 5)
 	if err != nil {
 		return err
 	}
 
-	// TODO: pool := repository.Connect(ctx, cfg.DatabaseURL); repository.Migrate(...)
-	repo := repository.NewDeviceRepository()
-	svc := service.NewDeviceService(repo, cfg.DeviceLimit)
+	// Veritabanı bağlantı havuzunu aç.
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("create db pool: %w", err)
+	}
+	defer pool.Close() // en son kapanır
 
-	// Worker kendi context'iyle çalışır; hata durumunda da durdurabilmek için.
-	workerCtx, cancelWorker := context.WithCancel(ctx)
-	defer cancelWorker()
+	// pgxpool.New bağlantıyı hemen kurmaz; DB'ye gerçekten ulaşabildiğimizi baştan kontrol ediyoruz.
+	if err := pool.Ping(ctx); err != nil {
+		return fmt.Errorf("ping database: %w", err)
+	}
 
+	// Bağımlılıkları içten dışa doğru oluşturuyoruz: repository -> service -> handler -> router.
+	deviceRepo := repository.NewDeviceRepository(pool)
+	deviceService := service.NewDeviceService(deviceRepo, deviceLimit)
+	healthService := service.NewHealthService()
+
+	healthHandler := httpapi.NewHealthHandler(healthService)
+	deviceHandler := httpapi.NewDeviceHandler(deviceService)
+	// Arka plan işini başlat ve kapanırken bitmesini bekle.
+	workerCtx, stopWorker := context.WithCancel(ctx)
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		worker.NewOfflineWorker(svc, cfg.WorkerInterval, log).Run(workerCtx)
+		deviceService.RunOfflineWorker(workerCtx, 10*time.Second)
+	}()
+	// Bu defer pool.Close'dan önce çalışır, böylece worker DB kapanmadan durur.
+	defer func() {
+		stopWorker()
+		wg.Wait()
 	}()
 
 	srv := &http.Server{
-		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(svc),
+		Addr:              addr,
+		Handler:           httpapi.NewRouter(healthHandler, deviceHandler),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	errCh := make(chan error, 1)
+	serverErr := make(chan error, 1)
 	go func() {
-		log.Info("http server listening", "addr", cfg.HTTPAddr)
+		slog.Info("http server listening", "addr", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+			serverErr <- err
 		}
+		close(serverErr)
 	}()
 
 	select {
-	case <-ctx.Done():
-		log.Info("shutdown signal received")
-	case err := <-errCh:
-		cancelWorker()
-		wg.Wait()
+	case err := <-serverErr:
 		return err
+	case <-ctx.Done():
+		slog.Info("shutdown signal received")
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return err
+	return srv.Shutdown(shutdownCtx)
+}
+
+func getenv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
 	}
-	cancelWorker()
-	wg.Wait() // worker'ın bitmesini bekle
-	// TODO: pool.Close()
-	return nil
+	return fallback
+}
+
+// getenvInt sayısal bir ortam değişkenini okur; boşsa varsayılan değeri döner.
+func getenvInt(key string, fallback int) (int, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("%s must be a positive integer, got %q", key, v)
+	}
+	return n, nil
 }
