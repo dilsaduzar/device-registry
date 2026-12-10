@@ -10,10 +10,11 @@ CREATE TABLE devices (
     org_id       TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
     name         TEXT NOT NULL,
     platform     TEXT NOT NULL,
-    -- Yeni cihaz heartbeat gönderene kadar offline kabul ediliyor.
-    status       TEXT NOT NULL DEFAULT 'offline' CHECK (status IN ('online', 'offline')),
-    -- Henüz hiç heartbeat gelmediyse boş kalıyor.
-    last_seen_at TIMESTAMPTZ,
+    -- Kayıt anı ilk heartbeat sayılıyor, cihaz online başlıyor.
+    -- 60 saniye heartbeat gelmezse arka plan işi offline yapıyor.
+    status       TEXT NOT NULL DEFAULT 'online' CHECK (status IN ('online', 'offline')),
+    -- Kayıtta created_at ile aynı değeri alıyor, her heartbeat'te güncelleniyor.
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
 
     -- Cihaz adı org içinde benzersiz olmalı (1. iş kuralı).
