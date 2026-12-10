@@ -71,7 +71,6 @@ func mustCreate(t *testing.T, r *DeviceRepository, orgID, name string) *domain.D
 }
 
 func TestCreateWithinLimit_FillsDatabaseDefaults(t *testing.T) {
-	t.Parallel()
 	r := newTestRepo(t)
 	org := newOrgID(t, r)
 
@@ -80,14 +79,23 @@ func TestCreateWithinLimit_FillsDatabaseDefaults(t *testing.T) {
 	if d.ID == "" {
 		t.Error("ID boş; veritabanının ürettiği id geri dönmeli")
 	}
-	if string(d.Status) != "offline" {
-		t.Errorf("status = %q, yeni cihaz offline başlamalı", d.Status)
-	}
-	if d.LastSeenAt != nil {
-		t.Errorf("last_seen_at = %v, henüz heartbeat gelmediği için boş olmalı", d.LastSeenAt)
+	// Kayıt anı ilk heartbeat sayılıyor: cihaz online başlamalı.
+	if string(d.Status) != "online" {
+		t.Errorf("status = %q, yeni cihaz online başlamalı", d.Status)
 	}
 	if d.CreatedAt.IsZero() {
 		t.Error("created_at boş")
+	}
+	if d.LastSeenAt == nil {
+		t.Fatal("last_seen_at boş; kayıt anı ilk heartbeat sayılmalı")
+	}
+	// İkisi de aynı transaction'daki now() ile yazıldığı için tam olarak eşit olmalı.
+	if !d.LastSeenAt.Equal(d.CreatedAt) {
+		t.Errorf("last_seen_at = %v, created_at = %v; ikisi aynı olmalı", d.LastSeenAt, d.CreatedAt)
+	}
+	// Zamanlar UTC olarak dönmeli.
+	if d.CreatedAt.Location() != time.UTC {
+		t.Errorf("created_at saat dilimi = %v, want UTC", d.CreatedAt.Location())
 	}
 }
 

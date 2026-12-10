@@ -75,10 +75,11 @@ func (r *DeviceRepository) CreateWithinLimit(ctx context.Context, d *domain.Devi
 		return domain.ErrLimitReached
 	}
 
-	// 4. Cihazı ekle. id, status ve created_at veritabanının varsayılan değerlerinden geliyor.
+	// 4. Cihazı ekle. Kayıt anını ilk heartbeat sayıyorum: cihaz online başlıyor ve
+	// last_seen_at, created_at ile aynı değeri alıyor. Sonraki heartbeat'ler last_seen_at'i günceller.
 	row := tx.QueryRow(ctx,
-		`INSERT INTO devices (org_id, name, platform)
-		 VALUES ($1, $2, $3)
+		`INSERT INTO devices (org_id, name, platform, status, last_seen_at)
+		 VALUES ($1, $2, $3, 'online', now())
 		 RETURNING `+deviceColumns,
 		d.OrgID, d.Name, d.Platform,
 	)
@@ -196,10 +197,21 @@ func (r *DeviceRepository) MarkStaleOffline(ctx context.Context, timeout time.Du
 // scanDevice bir satırı domain.Device'a çevirir.
 // pgx.Row arayüzünü hem QueryRow hem de Query'nin satırları karşıladığı için
 // iki yerde de aynı fonksiyonu kullanabiliyorum.
+// Zamanları UTC'ye çeviriyorum; böylece API, servisin çalıştığı makinenin
+// saat dilimine bağlı kalmadan her zaman aynı formatta (…Z) dönüyor.
 func scanDevice(row pgx.Row) (domain.Device, error) {
 	var d domain.Device
-	err := row.Scan(&d.ID, &d.OrgID, &d.Name, &d.Platform, &d.Status, &d.LastSeenAt, &d.CreatedAt)
-	return d, err
+	if err := row.Scan(&d.ID, &d.OrgID, &d.Name, &d.Platform, &d.Status, &d.LastSeenAt, &d.CreatedAt); err != nil {
+		return d, err
+	}
+
+	d.CreatedAt = d.CreatedAt.UTC()
+	// last_seen_at boş (NULL) olabileceği için önce nil kontrolü yapıyorum.
+	if d.LastSeenAt != nil {
+		t := d.LastSeenAt.UTC()
+		d.LastSeenAt = &t
+	}
+	return d, nil
 }
 
 // mapNotFound, "cihaz yok" anlamına gelen hataları ErrNotFound'a çevirir.
